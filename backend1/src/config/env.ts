@@ -33,6 +33,7 @@ const envSchema = z.object({
   ALERT_SCAN_CRON: z.string().default('0 */6 * * *'),
   SMS_PROVIDER: z.enum(['noop', 'custom']).default('noop'),
   WHATSAPP_PROVIDER: z.enum(['noop', 'custom']).default('noop'),
+  ANTHROPIC_API_KEY: z.string().trim().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);

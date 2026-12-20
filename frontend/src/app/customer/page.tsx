@@ -22,6 +22,7 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
+import { ChatAssistant } from '@/components/ChatAssistant';
 import { API_BASE_URL } from '@/lib/api';
 
 type Tab = 'catalog' | 'book' | 'bookings' | 'bills';
@@ -412,7 +413,7 @@ export default function CustomerPortalPage() {
 
   return (
     <div className="min-h-screen bg-[#0c1116] text-white font-sans antialiased">
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-4 space-y-5">
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-4 pb-24 space-y-5">
         {/* Top Obsidian Bar with Floating White Pill Navigation */}
         <header className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 shrink-0">
@@ -1295,6 +1296,7 @@ export default function CustomerPortalPage() {
           ) : null}
         </section>
       </div>
+      <ChatAssistant />
     </div>
   );
 }
