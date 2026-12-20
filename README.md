@@ -2,6 +2,8 @@
 
 **Dharti Agri Rentals** full-stack platform built with **Next.js (TypeScript + Tailwind CSS + Recharts)**, **Node.js / Express.js**, and **PostgreSQL (`pg` + raw SQL migrations)**. No ORM (Prisma/Sequelize) or BaaS replacements are used.
 
+**Live website:** https://frontend-seven-lime-37.vercel.app
+
 ## Project Structure
 
 | Folder | What it is |
