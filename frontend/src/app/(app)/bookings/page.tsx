@@ -360,6 +360,12 @@ export default function BookingsPage() {
               </button>
             </div>
             {isManager && (
+              <Link href="/schedule" className={btnSecondary}>
+                <CalendarClock className="w-4 h-4" />
+                Schedule Board
+              </Link>
+            )}
+            {isManager && (
               <button type="button" onClick={openCreate} className={btnPrimary}>
                 <Plus className="w-4 h-4" />
                 New Booking

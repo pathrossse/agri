@@ -9,17 +9,37 @@ import { auditService } from './audit.service';
 import { notificationService, notificationTemplates } from './notification.service';
 import { settingsService } from './settings.service';
 
-export function computeFairPriorityScore(params: {
+interface PriorityInput {
   baseScore: number;
   waitingDays: number;
   waitingPointsPerDay: number;
   fieldAreaAcres: number;
   smallFarmerBonus: number;
   groupPriorityWeight: number;
-}): number {
-  const waitingBoost = Math.min(30, Math.max(0, params.waitingDays) * params.waitingPointsPerDay);
-  const smallBonus = params.fieldAreaAcres <= 3 ? params.smallFarmerBonus : 0;
-  return Math.round((params.baseScore + waitingBoost + smallBonus + params.groupPriorityWeight) * 100) / 100;
+}
+
+/** Fair queue points and where they come from. Waiting time counts for at most 30 points. */
+export function explainFairPriority(params: PriorityInput) {
+  const waiting = Math.min(30, Math.max(0, params.waitingDays) * params.waitingPointsPerDay);
+  const smallFarm = params.fieldAreaAcres <= 3 ? params.smallFarmerBonus : 0;
+  const group = params.groupPriorityWeight;
+  return {
+    base: params.baseScore, waiting, smallFarm, group,
+    total: Math.round((params.baseScore + waiting + smallFarm + group) * 100) / 100,
+  };
+}
+
+export function computeFairPriorityScore(params: PriorityInput): number {
+  return explainFairPriority(params).total;
+}
+
+async function getPriorityRules() {
+  const [baseScore, waitingPointsPerDay, smallFarmerBonus] = await Promise.all([
+    settingsService.getNumber('booking.priority_base_score', 50),
+    settingsService.getNumber('booking.priority_waiting_points_per_day', 2),
+    settingsService.getNumber('booking.priority_small_farmer_bonus', 10),
+  ]);
+  return { baseScore, waitingPointsPerDay, smallFarmerBonus };
 }
 
 export const bookingService = {
@@ -115,6 +135,14 @@ export const bookingService = {
     return { rate: toNum(def.rate_amount), billingUnit: def.billing_unit, source: 'DEFAULT_RATE_CARD' };
   },
 
+  /** Score of a new request, however it was made. The queue adds points as it waits. */
+  async startingPriority(fieldAreaAcres: unknown, groupPriorityWeight: unknown) {
+    return computeFairPriorityScore({
+      ...(await getPriorityRules()), waitingDays: 0,
+      fieldAreaAcres: toNum(fieldAreaAcres), groupPriorityWeight: toNum(groupPriorityWeight),
+    });
+  },
+
   async createBooking(data: any, actorId: string) {
     const [farmer, field, service] = await Promise.all([
       queryOne<any>(
@@ -139,17 +167,7 @@ export const bookingService = {
     const endTime = new Date(startTime.getTime() + data.estimatedDurationMins * 60000);
     const reqDate = new Date(data.requiredDate);
 
-    const [baseScore, waitingPerDay, smallFarmerBonus] = await Promise.all([
-      settingsService.getNumber('booking.priority_base_score', 50),
-      settingsService.getNumber('booking.priority_waiting_points_per_day', 2),
-      settingsService.getNumber('booking.priority_small_farmer_bonus', 10),
-    ]);
-
-    const priorityScore = computeFairPriorityScore({
-      baseScore, waitingDays: 0, waitingPointsPerDay: waitingPerDay,
-      fieldAreaAcres: toNum(field.area_acres), smallFarmerBonus,
-      groupPriorityWeight: farmer.group_priority_weight ?? 0,
-    });
+    const priorityScore = await this.startingPriority(field.area_acres, farmer.group_priority_weight);
 
     const booking = await withTransaction(async (client) => {
       const bookingCode = await generateDocumentCode(client, 'BKG');
@@ -266,19 +284,35 @@ export const bookingService = {
     return res.rows;
   },
 
+  /** Requests without a machine yet, fairest first. Scores include the days waited until now. */
   async getPendingBookings() {
-    const res = await query(
-      `SELECT b.*, f.farmer_code AS "farmerCode", f.full_name AS "farmerName", fld.name AS "fieldName",
-              v.name AS "villageName", rs.name AS "serviceName"
-       FROM bookings b
-       JOIN farmers f ON f.id = b.farmer_id
-       JOIN fields fld ON fld.id = b.field_id
-       JOIN villages v ON v.id = b.village_id
-       JOIN rental_services rs ON rs.id = b.rental_service_id
-       WHERE b.status = 'PENDING'
-       ORDER BY b.priority_score DESC, b.created_at ASC`,
-    );
-    return res.rows;
+    const [rules, res] = await Promise.all([
+      getPriorityRules(),
+      query(
+        `SELECT b.*, f.farmer_code AS "farmerCode", f.full_name AS "farmerName", fld.name AS "fieldName",
+                v.name AS "villageName", rs.name AS "serviceName",
+                fg.name AS "groupName", fg.priority_weight AS "groupWeight"
+         FROM bookings b
+         JOIN farmers f ON f.id = b.farmer_id
+         JOIN fields fld ON fld.id = b.field_id
+         JOIN villages v ON v.id = b.village_id
+         JOIN rental_services rs ON rs.id = b.rental_service_id
+         LEFT JOIN farmer_groups fg ON fg.id = f.farmer_group_id
+         WHERE b.status IN ('PENDING', 'CONFIRMED')
+         ORDER BY b.created_at ASC`,
+      ),
+    ]);
+    return res.rows
+      .map((b) => {
+        const waitingDays = Math.max(0, Math.floor((Date.now() - b.created_at.getTime()) / 86400000));
+        const points = explainFairPriority({
+          ...rules, waitingDays,
+          fieldAreaAcres: toNum(b.field_area_acres), groupPriorityWeight: toNum(b.groupWeight),
+        });
+        const score = b.is_priority_overridden ? toNum(b.priority_score) : points.total;
+        return { ...b, priority: { ...points, score, waitingDays } };
+      })
+      .sort((a, b) => b.priority.score - a.priority.score);
   },
 
   async getBookingById(id: string) {

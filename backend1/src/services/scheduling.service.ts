@@ -1,4 +1,4 @@
-import { DbClient, query, queryOne, withTransaction } from '../config/db';
+import { DbClient, pool, query, queryOne, withTransaction } from '../config/db';
 import { AllocationStatus, EquipmentStatus, NotificationType } from '../types/enums';
 import { generateDocumentCode } from '../utils/codeGenerator';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
@@ -28,6 +28,100 @@ export const schedulingService = {
     );
     if (dest) return dest.default_travel_mins;
     return settingsService.getNumber('scheduling.default_travel_buffer_mins', 20);
+  },
+
+  /**
+   * The time a job really takes out of a machine's day: the slot plus the drive from its previous
+   * job (or where it stands now) and on to its next one.
+   */
+  async addTravel(
+    client: DbClient,
+    machine: { id: string; current_village_id: string | null },
+    villageId: string,
+    start: Date,
+    end: Date,
+  ) {
+    const prevAlloc = await queryOne<{ village_id: string }>(
+      `SELECT b.village_id FROM booking_allocations ba
+       JOIN bookings b ON b.id = ba.booking_id
+       WHERE ba.equipment_id = $1 AND ba.status = 'ACTIVE' AND ba.scheduled_end <= $2
+       ORDER BY ba.scheduled_end DESC LIMIT 1`,
+      [machine.id, start],
+      client,
+    );
+    const travelBefore = await this.getTravelMinutes(client, prevAlloc?.village_id ?? machine.current_village_id, villageId);
+
+    const nextAlloc = await queryOne<{ village_id: string }>(
+      `SELECT b.village_id FROM booking_allocations ba
+       JOIN bookings b ON b.id = ba.booking_id
+       WHERE ba.equipment_id = $1 AND ba.status = 'ACTIVE' AND ba.scheduled_start >= $2
+       ORDER BY ba.scheduled_start ASC LIMIT 1`,
+      [machine.id, end],
+      client,
+    );
+    const travelAfter = nextAlloc ? await this.getTravelMinutes(client, villageId, nextAlloc.village_id) : 0;
+
+    return {
+      travelBefore,
+      travelAfter,
+      blockedStart: new Date(start.getTime() - travelBefore * 60000),
+      blockedEnd: new Date(end.getTime() + travelAfter * 60000),
+    };
+  },
+
+  /** Which machines of the requested type, and which operators, can take a booking in this slot */
+  async getOptions(bookingId: string, start: Date, end: Date) {
+    if (!(end > start)) throw new BadRequestError('End time must be after start time');
+    const booking = await queryOne<{ village_id: string; equipment_category_id: string }>(
+      `SELECT b.village_id, rs.equipment_category_id
+       FROM bookings b JOIN rental_services rs ON rs.id = b.rental_service_id
+       WHERE b.id = $1`,
+      [bookingId],
+    );
+    if (!booking) throw new NotFoundError('Booking not found');
+
+    const [machines, operators, nearby] = await Promise.all([
+      query<{ id: string; name: string; status: string; current_village_id: string | null }>(
+        `SELECT id, name, status, current_village_id FROM equipment
+         WHERE category_id = $1 AND is_active ORDER BY equipment_code`,
+        [booking.equipment_category_id],
+      ),
+      query<{ id: string; name: string }>(
+        `SELECT id, full_name AS name FROM operators
+         WHERE employment_status = 'ACTIVE' AND is_available ORDER BY full_name`,
+      ),
+      // A day either side leaves room for any travel time
+      query<{ equipment_id: string; operator_id: string; blocked_start: Date; blocked_end: Date; booking_code: string }>(
+        `SELECT ba.equipment_id, ba.operator_id, ba.blocked_start, ba.blocked_end, b.booking_code
+         FROM booking_allocations ba JOIN bookings b ON b.id = ba.booking_id
+         WHERE ba.status = 'ACTIVE' AND ba.blocked_start < $2 AND ba.blocked_end > $1`,
+        [new Date(start.getTime() - 86400000), new Date(end.getTime() + 86400000)],
+      ),
+    ]);
+
+    return {
+      operators: operators.rows,
+      machines: await Promise.all(
+        machines.rows.map(async (machine) => {
+          const slot = await this.addTravel(pool, machine, booking.village_id, start, end);
+          const clashes = nearby.rows.filter(
+            (a) => a.blocked_start < slot.blockedEnd && a.blocked_end > slot.blockedStart,
+          );
+          const ownClash = clashes.find((a) => a.equipment_id === machine.id);
+          const inService = UNALLOCATABLE_STATUSES.includes(machine.status);
+          const busyOperators = new Set(clashes.map((a) => a.operator_id));
+          return {
+            id: machine.id,
+            name: machine.name,
+            available: !inService && !ownClash,
+            reason: inService ? 'In service' : ownClash ? `Busy with ${ownClash.booking_code}` : null,
+            travelBeforeMins: slot.travelBefore,
+            travelAfterMins: slot.travelAfter,
+            freeOperatorIds: operators.rows.filter((o) => !busyOperators.has(o.id)).map((o) => o.id),
+          };
+        }),
+      ),
+    };
   },
 
   async checkAvailability(params: {
@@ -157,30 +251,9 @@ export const schedulingService = {
         throw new ConflictError('Operator is unavailable or not active');
       }
 
-      // Inter-village travel time buffer calculation
-      const prevAlloc = await queryOne<{ village_id: string }>(
-        `SELECT b.village_id FROM booking_allocations ba
-         JOIN bookings b ON b.id = ba.booking_id
-         WHERE ba.equipment_id = $1 AND ba.status = 'ACTIVE' AND ba.scheduled_end <= $2
-         ORDER BY ba.scheduled_end DESC LIMIT 1`,
-        [data.equipmentId, start],
-        client,
+      const { travelBefore, travelAfter, blockedStart, blockedEnd } = await this.addTravel(
+        client, eqRow, booking.village_id, start, end,
       );
-      const originVillageId = prevAlloc?.village_id ?? eqRow.current_village_id;
-      const travelBefore = await this.getTravelMinutes(client, originVillageId, booking.village_id);
-
-      const nextAlloc = await queryOne<{ village_id: string }>(
-        `SELECT b.village_id FROM booking_allocations ba
-         JOIN bookings b ON b.id = ba.booking_id
-         WHERE ba.equipment_id = $1 AND ba.status = 'ACTIVE' AND ba.scheduled_start >= $2
-         ORDER BY ba.scheduled_start ASC LIMIT 1`,
-        [data.equipmentId, end],
-        client,
-      );
-      const travelAfter = nextAlloc ? await this.getTravelMinutes(client, booking.village_id, nextAlloc.village_id) : 0;
-
-      const blockedStart = new Date(start.getTime() - travelBefore * 60000);
-      const blockedEnd = new Date(end.getTime() + travelAfter * 60000);
 
       // Explicit check inside lock (PG EXCLUDE constraint also enforces at storage engine level)
       const conflict = await queryOne<{ booking_code: string }>(
@@ -323,12 +396,13 @@ export const schedulingService = {
   async getSchedule(params: { view?: string; startDate?: string; endDate?: string }) {
     const view = (params.view || 'daily').toLowerCase();
     const start = params.startDate ? new Date(params.startDate) : new Date();
-    start.setHours(0, 0, 0, 0);
+    // A plain date means the whole day; a full timestamp is used as it is, so the caller picks the timezone
+    if (!params.startDate?.includes('T')) start.setHours(0, 0, 0, 0);
 
     let end: Date;
     if (params.endDate) {
       end = new Date(params.endDate);
-      end.setHours(23, 59, 59, 999);
+      if (!params.endDate.includes('T')) end.setHours(23, 59, 59, 999);
     } else if (view === 'weekly') {
       end = new Date(start);
       end.setDate(start.getDate() + 6);
@@ -342,11 +416,13 @@ export const schedulingService = {
       end.setHours(23, 59, 59, 999);
     }
 
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new BadRequestError('Invalid date');
+
     const res = await query(
       `SELECT ba.*, b.booking_code AS "bookingCode", f.full_name AS "farmerName", f.mobile_number AS "farmerMobile",
               v.name AS "villageName", rs.name AS "serviceName",
               e.equipment_code AS "equipmentCode", e.name AS "equipmentName",
-              o.operator_code AS "operatorCode", o.full_name AS "operatorName"
+              o.operator_code AS "operatorCode", o.full_name AS "operatorName", j.status AS "jobStatus"
        FROM booking_allocations ba
        JOIN bookings b ON b.id = ba.booking_id
        JOIN farmers f ON f.id = b.farmer_id
@@ -354,7 +430,8 @@ export const schedulingService = {
        JOIN rental_services rs ON rs.id = b.rental_service_id
        JOIN equipment e ON e.id = ba.equipment_id
        JOIN operators o ON o.id = ba.operator_id
-       WHERE ba.status = 'ACTIVE' AND ba.scheduled_start <= $2 AND ba.scheduled_end >= $1
+       LEFT JOIN jobs j ON j.allocation_id = ba.id
+       WHERE ba.status <> 'CANCELLED' AND ba.blocked_start <= $2 AND ba.blocked_end >= $1
        ORDER BY ba.scheduled_start ASC`,
       [start, end],
     );

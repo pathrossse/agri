@@ -3,7 +3,7 @@ import { RoleName } from '../types/enums';
 import { schedulingService } from '../services/scheduling.service';
 import { authenticate, authorize } from '../middleware/auth.middleware';
 import { validate } from '../middleware/validate.middleware';
-import { allocateBookingSchema, rescheduleAllocationSchema } from '../validators/operations.validator';
+import { allocateBookingSchema, rescheduleAllocationSchema, schedulingOptionsSchema } from '../validators/operations.validator';
 import { asyncHandler } from '../utils/date';
 import { BadRequestError } from '../utils/errors';
 import { sendCreated, sendSuccess } from '../utils/response';
@@ -28,6 +28,16 @@ router.get(
       endTime: new Date(endTimeStr),
     });
     return sendSuccess(res, result);
+  }),
+);
+
+router.get(
+  '/options',
+  authorize(RoleName.ADMIN, RoleName.MANAGER),
+  validate({ query: schedulingOptionsSchema }),
+  asyncHandler(async (req, res) => {
+    const { bookingId, startTime, endTime } = req.query as Record<string, string>;
+    return sendSuccess(res, await schedulingService.getOptions(bookingId, new Date(startTime), new Date(endTime)));
   }),
 );
 

@@ -62,6 +62,12 @@ export const allocateBookingSchema = z.object({
   overrideReason: z.string().optional().nullable(),
 });
 
+export const schedulingOptionsSchema = z.object({
+  bookingId: z.string().uuid(),
+  startTime: z.string().datetime(),
+  endTime: z.string().datetime(),
+});
+
 export const rescheduleAllocationSchema = z.object({
   equipmentId: z.string().uuid().optional(),
   operatorId: z.string().uuid().optional(),
