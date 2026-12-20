@@ -133,6 +133,7 @@ export const openApiSpec = {
     '/api/bookings/pending': { get: { tags: ['Bookings'], summary: 'Pending bookings sorted by priority', responses: { 200: { description: 'Pending' } } } },
     '/api/bookings/{id}/override-priority': { post: { tags: ['Bookings'], summary: 'Manual priority override with mandatory reason & audit log', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Overridden' } } } },
     '/api/bookings/{id}/cancel': { post: { tags: ['Bookings'], summary: 'Cancel booking & release reserved equipment', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Cancelled' } } } },
+    '/api/customer/chat': { post: { tags: ['Customer'], summary: 'AI assistant for questions about machines, prices and booking', security: [], responses: { 200: { description: 'Reply' }, 503: { description: 'No API key set, or the AI service is unavailable' } } } },
     '/api/scheduling/availability': { get: { tags: ['Scheduling'], summary: 'Check machine & operator availability', responses: { 200: { description: 'Availability' } } } },
     '/api/scheduling/options': { get: { tags: ['Scheduling'], summary: 'Machines & operators free for a booking, with travel time', responses: { 200: { description: 'Options' } } } },
     '/api/scheduling/calendar': { get: { tags: ['Scheduling'], summary: 'Daily, weekly, or seasonal schedule view', responses: { 200: { description: 'Schedule' } } } },

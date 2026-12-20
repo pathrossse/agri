@@ -30,6 +30,7 @@
 14. **Analytics Dashboard** — Today / week / season / all-time filter for revenue, costs, jobs and income minus cost per machine; live fleet, stock and dues cards; Recharts charts; CSV report download.
 15. **Operator Pay** — Unpaid hours and wages per operator (hourly, daily or monthly), bonus and deduction, payment history; the same work or month cannot be paid twice.
 16. **Subsidy Claims** — Claim amount from purchase cost and percentage, application details, status, money received and pending.
+17. **AI Assistant** — Chat box on the customer page that answers questions about machines, prices and booking in Hindi or English, using live prices. Needs `ANTHROPIC_API_KEY` on the backend.
 
 ## Local Setup
 
@@ -74,7 +75,7 @@ npm run build
 ## Deployment
 
 - **Database (Neon):** use the pooled connection string as `DATABASE_URL`. Optionally set `DATABASE_URL_UNPOOLED` for migrations and seeding.
-- **Backend (Render):** root directory `backend1`, build command `npm install --include=dev && npm run build`, start command `npm start`. Set `DATABASE_URL`, `JWT_ACCESS_SECRET` and `CORS_ORIGINS=https://<your-vercel-domain>`. Run `npm run db:setup` once.
+- **Backend (Render):** root directory `backend1`, build command `npm install --include=dev && npm run build`, start command `npm start`. Set `DATABASE_URL`, `JWT_ACCESS_SECRET` and `CORS_ORIGINS=https://<your-vercel-domain>`. Add `ANTHROPIC_API_KEY` to turn on the AI assistant. Run `npm run db:setup` once.
 - **Frontend (Vercel):** root directory `frontend`, with `NEXT_PUBLIC_API_URL=https://<your-render-backend-url>`.
 
 Build output (`dist/`, `.next/`) is generated on deploy and is not committed.

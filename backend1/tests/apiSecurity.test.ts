@@ -18,6 +18,11 @@ describe('API Security & Contract Tests', () => {
     expect(res.body.success).toBe(false);
   });
 
+  it('checks chat messages before calling the AI', async () => {
+    const res = await request(app).post('/api/customer/chat').send({ messages: [] });
+    expect(res.status).toBe(400);
+  });
+
   it('rejects unauthenticated requests to protected APIs with 401', async () => {
     const protectedEndpoints = [
       '/api/farmers',

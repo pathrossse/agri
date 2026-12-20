@@ -22,3 +22,15 @@ export const authRateLimiter = rateLimit({
     message: 'Too many authentication attempts. Please try again after 15 minutes.',
   },
 });
+
+// Every answer costs money, so this also limits the bill
+export const chatRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'The assistant is busy. Please try again in a few minutes.',
+  },
+});
