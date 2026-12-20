@@ -5,7 +5,7 @@ import { PoolClient } from 'pg';
 import { createPool } from '../src/config/createPool';
 import { calculateJobBilling, calculateToolReturnCharges } from '../src/services/billing-calculator';
 import { BillingUnit } from '../src/types/enums';
-import { getSeasonFromDate } from '../src/utils/date';
+import { getSeasonFromDate, indiaTime } from '../src/utils/date';
 import { roundMoney } from '../src/utils/response';
 
 dotenv.config();
@@ -564,8 +564,9 @@ async function seedDemoData(client: PoolClient, passwordHash: string) {
     counters.set(prefix, next);
     return `${prefix}-${year}-${String(next).padStart(4, '0')}`;
   };
-  const at = (dayOffset: number, hour: number) =>
-    new Date(year, now.getMonth(), now.getDate() + dayOffset, hour);
+  // Hours are Indian time, wherever the seed runs
+  const today = indiaTime(new Date(now.getTime() + 5.5 * 3600000).toISOString().slice(0, 10), '00:00').getTime();
+  const at = (dayOffset: number, hour: number) => new Date(today + dayOffset * 86400000 + hour * 3600000);
   const addDays = (d: Date, days: number) => new Date(d.getTime() + days * 86400000);
 
   // Staff logins
@@ -878,7 +879,8 @@ async function seedDemoData(client: PoolClient, passwordHash: string) {
   // 8 new requests and 5 cancellations
   for (let i = 0; i < 8; i++) {
     const note = i % 2 === 0 ? `Phone enquiry - ${villageName(94 + i)} Group` : 'Phone enquiry';
-    addBooking(94 + i, machines[(i + 4) % machines.length], at(i + 3, 9), at(i + 3, 14), 'PENDING', note);
+    const { booking } = addBooking(94 + i, machines[(i + 4) % machines.length], at(i + 3, 9), at(i + 3, 14), 'PENDING', note);
+    booking.created_at = at(-1 - ((i * 3) % 7), 10);
   }
   for (let i = 0; i < 5; i++) {
     addBooking(50 + i, machines[i], at(-(20 + i), 9), at(-(20 + i), 13), 'CANCELLED', 'Rescheduled by farmer');

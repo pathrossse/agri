@@ -341,6 +341,48 @@ function mapBooking(b: Row) {
   };
 }
 
+function mapQueuedBooking(b: Row) {
+  const priority = (b.priority || {}) as Row;
+  return {
+    id: String(b.id ?? ''),
+    code: String(b.booking_code ?? ''),
+    service_id: String(b.rental_service_id ?? ''),
+    service_name: String(b.serviceName ?? ''),
+    equipment_id: (b.requested_equipment_id as string | null) ?? null,
+    operator_id: (b.preferred_operator_id as string | null) ?? null,
+    farmer_name: String(b.farmerName ?? '—'),
+    farmer_village: String(b.villageName ?? '—'),
+    area_acres: String(Number(b.field_area_acres ?? 0)),
+    start_at: String(b.preferred_start_time),
+    end_at: String(b.preferred_end_time),
+    score: Number(priority.score ?? 0),
+    waiting_days: Number(priority.waitingDays ?? 0),
+    points: {
+      waiting: Number(priority.waiting ?? 0),
+      small_farm: Number(priority.smallFarm ?? 0),
+      group: Number(priority.group ?? 0),
+    },
+    group_name: (b.groupName as string | null) ?? null,
+    override_reason: b.is_priority_overridden ? String(b.priority_override_reason ?? 'Changed by hand') : null,
+  };
+}
+
+function mapScheduledSlot(a: Row) {
+  return {
+    id: String(a.id ?? ''),
+    booking_code: String(a.bookingCode ?? ''),
+    equipment_id: String(a.equipment_id ?? ''),
+    operator_name: String(a.operatorName ?? '—'),
+    farmer_name: String(a.farmerName ?? '—'),
+    farmer_village: String(a.villageName ?? '—'),
+    start_at: String(a.scheduled_start),
+    end_at: String(a.scheduled_end),
+    blocked_from: String(a.blocked_start),
+    blocked_to: String(a.blocked_end),
+    status: a.status === 'COMPLETED' ? 'completed' : a.jobStatus === 'ASSIGNED' ? 'confirmed' : 'in_progress',
+  };
+}
+
 function mapJob(j: Row) {
   return {
     id: String(j.id ?? ''),
@@ -480,6 +522,8 @@ const LIST_ROUTES: Record<string, { path: string; map: (row: Row) => Row; localS
   '/api/operators/payments': { path: '/api/operators/payments/report', map: mapOperatorPayment, key: 'payments' },
   '/api/subsidies': { path: '/api/subsidies', map: mapSubsidyClaim, key: 'claims' },
   '/api/bookings': { path: '/api/bookings', map: mapBooking, localSearch: true },
+  '/api/bookings/pending': { path: '/api/bookings/pending', map: mapQueuedBooking },
+  '/api/scheduling/calendar': { path: '/api/scheduling/calendar', map: mapScheduledSlot, key: 'allocations' },
   '/api/alerts/maintenance': { path: '/api/bookings?needsRescheduling=true', map: mapBooking },
   '/api/jobs': { path: '/api/jobs', map: mapJob },
   '/api/fuel-logs': { path: '/api/fuel', map: mapFuelLog },

@@ -184,8 +184,8 @@ export default function ManagerDashboardPage() {
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
             <h2 className="text-sm font-semibold text-slate-900">Pending Booking Queue ({pendingBookings.length})</h2>
-            <Link href="/bookings" className="text-xs font-medium text-emerald-700 hover:underline inline-flex items-center gap-1">
-              Manage <ArrowRight className="w-3.5 h-3.5" />
+            <Link href="/schedule" className="text-xs font-medium text-emerald-700 hover:underline inline-flex items-center gap-1">
+              Open queue <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {pendingBookings.length === 0 ? (

@@ -29,6 +29,7 @@ import {
   Route,
   Gauge,
   Compass,
+  CalendarClock,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/lib/api';
@@ -49,6 +50,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/payments', label: 'Payments', icon: IndianRupee, roles: ['owner', 'manager', 'staff'], primary: true },
   { href: '/farmers', label: 'Farmers', icon: Users, roles: ['owner', 'manager', 'staff'], primary: true },
   { href: '/equipment', label: 'Fleet', icon: Tractor, roles: ['owner', 'manager', 'staff', 'operator'], primary: true },
+  { href: '/schedule', label: 'Schedule Board', icon: CalendarClock, roles: ['owner', 'manager'] },
   { href: '/manager-dashboard', label: 'Manager Hub', icon: Compass, roles: ['owner', 'manager'] },
   { href: '/operator-dashboard', label: 'Operator Hub', icon: Gauge, roles: ['owner', 'manager', 'operator'] },
   { href: '/fields', label: 'Fields', icon: MapPin, roles: ['owner', 'manager', 'staff'] },

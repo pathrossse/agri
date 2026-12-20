@@ -176,6 +176,56 @@ export interface Booking {
   created_at: string;
 }
 
+/** A request waiting for a machine, with the points that decide its place in the queue */
+export interface QueuedBooking {
+  id: string;
+  code: string;
+  service_id: string;
+  service_name: string;
+  equipment_id: string | null;
+  operator_id: string | null;
+  farmer_name: string;
+  farmer_village: string;
+  area_acres: string;
+  start_at: string;
+  end_at: string;
+  score: number;
+  waiting_days: number;
+  points: { waiting: number; small_farm: number; group: number };
+  group_name: string | null;
+  /** Set when a manager changed the score by hand */
+  override_reason: string | null;
+}
+
+/** A machine's reserved time on the schedule board, with the drives around the job */
+export interface ScheduledSlot {
+  id: string;
+  booking_code: string;
+  equipment_id: string;
+  operator_name: string;
+  farmer_name: string;
+  farmer_village: string;
+  start_at: string;
+  end_at: string;
+  blocked_from: string;
+  blocked_to: string;
+  status: 'confirmed' | 'in_progress' | 'completed';
+}
+
+/** What can take a booking in a given slot */
+export interface SlotOptions {
+  operators: Array<{ id: string; name: string }>;
+  machines: Array<{
+    id: string;
+    name: string;
+    available: boolean;
+    reason: string | null;
+    travelBeforeMins: number;
+    travelAfterMins: number;
+    freeOperatorIds: string[];
+  }>;
+}
+
 export type JobStatus = 'assigned' | 'in_progress' | 'submitted' | 'confirmed' | 'disputed' | 'completed' | 'cancelled';
 
 export interface Job {

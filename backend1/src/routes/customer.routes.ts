@@ -6,7 +6,7 @@ import { validate } from '../middleware/validate.middleware';
 import { bookingService } from '../services/booking.service';
 import { convertAreaToAcres } from '../utils/area';
 import { generateDocumentCode } from '../utils/codeGenerator';
-import { asyncHandler } from '../utils/date';
+import { asyncHandler, indiaTime } from '../utils/date';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { sendCreated, sendSuccess, toNum } from '../utils/response';
 import { AreaUnit, CropType, Language, SeasonType } from '../types/enums';
@@ -286,7 +286,12 @@ router.post(
   asyncHandler(async (req, res) => {
     const data = req.body;
     const [farmer, field, service] = await Promise.all([
-      queryOne<any>('SELECT * FROM farmers WHERE id = $1', [data.farmerId]),
+      queryOne<any>(
+        `SELECT f.*, fg.priority_weight AS group_priority_weight
+         FROM farmers f LEFT JOIN farmer_groups fg ON fg.id = f.farmer_group_id
+         WHERE f.id = $1`,
+        [data.farmerId],
+      ),
       queryOne<any>('SELECT * FROM fields WHERE id = $1', [data.fieldId]),
       queryOne<any>('SELECT * FROM rental_services WHERE id = $1 AND is_active = true', [
         data.rentalServiceId,
@@ -303,11 +308,12 @@ router.post(
     const resolved = await bookingService.resolveRate(service.id, farmer.farmer_group_id);
     const startDate = data.preferredStartTime.includes('T')
       ? new Date(data.preferredStartTime)
-      : new Date(`${data.requiredDate}T${data.preferredStartTime}:00`);
+      : indiaTime(data.requiredDate, data.preferredStartTime);
     if (Number.isNaN(startDate.getTime())) {
       throw new BadRequestError('Invalid preferred start time');
     }
     const endDate = new Date(startDate.getTime() + data.estimatedDurationMins * 60000);
+    const priorityScore = await bookingService.startingPriority(field.area_acres, farmer.group_priority_weight);
 
     const booking = await withTransaction(async (client) => {
       const bookingCode = await generateDocumentCode(client, 'BKG');
@@ -319,7 +325,7 @@ router.post(
            crop_type, season, billing_unit, agreed_rate, rate_source,
            status, priority_score, special_instructions
          )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDING',0,$17)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDING',$17,$18)
          RETURNING id, booking_code AS "bookingCode", required_date AS "requiredDate",
                    preferred_start_time AS "preferredStartTime", preferred_end_time AS "preferredEndTime",
                    field_area_acres AS "fieldAreaAcres", crop_type AS "cropType",
@@ -341,6 +347,7 @@ router.post(
           resolved.billingUnit,
           resolved.rate,
           resolved.source,
+          priorityScore,
           data.specialInstructions ?? null,
         ],
         client,

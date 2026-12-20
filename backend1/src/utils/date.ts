@@ -86,6 +86,11 @@ export function resolveDateRange(params: {
   return { startDate: start, endDate: end, label: 'month' };
 }
 
+/** The moment a clock in India shows this date and time, whatever timezone the server runs in */
+export function indiaTime(date: string, time: string): Date {
+  return new Date(`${date}T${time.length === 5 ? `${time}:00` : time}+05:30`);
+}
+
 export function getSeasonFromDate(date: Date): 'KHARIF' | 'RABI' | 'ZAID' {
   const m = date.getMonth();
   if (m >= 5 && m <= 9) return 'KHARIF';

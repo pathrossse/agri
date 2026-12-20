@@ -5,9 +5,9 @@ import {
   calculateJobBilling,
   calculateToolReturnCharges,
 } from '../src/services/billing-calculator';
-import { computeFairPriorityScore } from '../src/services/booking.service';
+import { computeFairPriorityScore, explainFairPriority } from '../src/services/booking.service';
 import { calculateOperatorJobWage } from '../src/services/operator.service';
-import { getSeasonFromDate, resolveDateRange } from '../src/utils/date';
+import { getSeasonFromDate, indiaTime, resolveDateRange } from '../src/utils/date';
 import { notificationTemplates } from '../src/services/notification.service';
 
 describe('Field Area Conversion (Village/District-Specific Bigha -> Acres)', () => {
@@ -157,6 +157,19 @@ describe('Fair Priority, Operator Wages, Dates & Hindi Templates', () => {
       groupPriorityWeight: 10,
     });
     expect(score).toBe(76);
+  });
+
+  it('explains the points and caps the waiting time', () => {
+    expect(
+      explainFairPriority({
+        baseScore: 50, waitingDays: 40, waitingPointsPerDay: 2,
+        fieldAreaAcres: 8, smallFarmerBonus: 10, groupPriorityWeight: 0,
+      }),
+    ).toEqual({ base: 50, waiting: 30, smallFarm: 0, group: 0, total: 80 });
+  });
+
+  it('reads booking times as Indian time on any server', () => {
+    expect(indiaTime('2026-12-21', '09:00').toISOString()).toBe('2026-12-21T03:30:00.000Z');
   });
 
   it('calculates operator wages by wage type', () => {
